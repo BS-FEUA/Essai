@@ -79,12 +79,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Profil membre introuvable' }, { status: 404 });
       }
 
-      if (member.status === 'PENDING_VALIDATION') {
+      if (member.status !== 'ACTIVE') {
         await supabase.auth.signOut();
-        return NextResponse.json({ error: 'Votre compte est en attente de validation par le super administrateur.' }, { status: 403 });
-      }
-      if (member.status === 'ARCHIVED' || member.status === 'SUSPENDED') {
-        await supabase.auth.signOut();
+        if (member.status === 'PENDING_VALIDATION') {
+          return NextResponse.json({ error: 'Votre compte est en attente de validation par le super administrateur.' }, { status: 403 });
+        }
         return NextResponse.json({ error: "Ce compte n'est pas actif." }, { status: 403 });
       }
 

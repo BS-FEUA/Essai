@@ -28,6 +28,7 @@ export function NotificationsView() {
   const { notifications: appNotifications, setNotifications, unreadCount } = useAppStore();
   const [notifications, setLocalNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
@@ -60,7 +61,10 @@ export function NotificationsView() {
       const data = await cachedApiFetch<{ notifications: any[]; unreadCount: number }>('/api/notifications');
       setLocalNotifications(data.notifications || []);
       setNotifications(data.notifications || [], data.unreadCount || 0);
-    } catch { /* ignore */ } finally { setLoading(false); }
+      setLoadError('');
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Impossible de charger les notifications.');
+    } finally { setLoading(false); }
   }, [setNotifications]);
 
   useEffect(() => {
@@ -80,9 +84,10 @@ export function NotificationsView() {
         body: JSON.stringify({ id, status: 'READ' }),
       });
       setLocalNotifications((prev) => prev.map((n) => n.id === id ? { ...n, status: 'READ' } : n));
+      const current = useAppStore.getState();
       setNotifications(
-        notifications.map((n: any) => n.id === id ? { ...n, status: 'READ' } : n),
-        Math.max(0, unreadCount - 1)
+        current.notifications.map((n) => n.id === id ? { ...n, status: 'READ' } : n),
+        Math.max(0, current.unreadCount - 1)
       );
     } catch { /* ignore */ }
   };
@@ -94,11 +99,12 @@ export function NotificationsView() {
         body: JSON.stringify({ markAll: true }),
       });
       setLocalNotifications((prev) => prev.map((n) => ({ ...n, status: 'READ' })));
-      setNotifications([], 0);
+      const current = useAppStore.getState();
+      setNotifications(current.notifications.map((n) => ({ ...n, status: 'READ' })), 0);
     } catch { /* ignore */ }
   };
 
-  const unread = notifications.filter((n) => n.status === 'UNREAD').length;
+  const unread = unreadCount;
 
   return (
     <motion.div {...pageVariants} className="space-y-6">
@@ -138,11 +144,12 @@ export function NotificationsView() {
 
       <Card>
         <CardContent className="p-0">
+          {loadError && <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"><span>{loadError}</span><Button variant="outline" size="sm" onClick={() => void load()}>Réessayer</Button></div>}
           {loading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
             </div>
-          ) : notifications.length === 0 ? (
+          ) : loadError ? null : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
                 <BellOff className="h-8 w-8 text-muted-foreground" />

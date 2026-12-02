@@ -14,6 +14,7 @@ const PROOF_MIME_EXTENSIONS: Record<string, string> = {
 };
 
 const orderSchema = z.object({
+  idempotencyKey: z.string().uuid(),
   taille: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL']),
   quantity: z.number().int().min(1).max(10),
   notes: z.string().trim().max(1000).optional(),
@@ -47,7 +48,8 @@ export async function GET(req: NextRequest) {
     let query = supabaseAdmin
       .from('uniform_orders')
       .select(`
-        *,
+        id, member_id, taille, quantity, status, total_amount, payment_method, payment_ref, payment_proof_path,
+        validated1_by, validated1_at, validated2_by, validated2_at, livred_at, notes, created_at, updated_at,
         member:members!uniform_orders_member_id_fkey(id, first_name, last_name, matricule, phone),
         validator1:members!uniform_orders_validated1_by_fkey(id, first_name, last_name),
         validator2:members!uniform_orders_validated2_by_fkey(id, first_name, last_name)
@@ -66,7 +68,7 @@ export async function GET(req: NextRequest) {
 
     if (error) throw error;
 
-    const orders = await Promise.all((ordersRaw || []).map(async o => {
+    const orders = await Promise.all((ordersRaw || []).map(async (o: any) => {
       const { payment_proof_path: proofPath, ...orderFields } = o;
       let paymentProofUrl: string | null = null;
       if (proofPath) {
@@ -135,6 +137,7 @@ export async function POST(req: NextRequest) {
         quantity: Number(formData.get('quantity')),
         notes: formData.get('notes') || undefined,
         paymentMethod: formData.get('paymentMethod') || undefined,
+        idempotencyKey: formData.get('idempotencyKey'),
       };
       const file = formData.get('paymentProof');
       if (file instanceof File) proofFile = file;
@@ -144,7 +147,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = orderSchema.safeParse(rawOrder);
     if (!parsed.success) return NextResponse.json({ error: 'Commande invalide' }, { status: 400 });
-    const { taille, quantity, notes, paymentMethod, paymentRef } = parsed.data;
+    const { idempotencyKey, taille, quantity, notes, paymentMethod, paymentRef } = parsed.data;
     if (paymentMethod === 'POSTE' && !proofFile) {
       return NextResponse.json({ error: 'Ajoutez une photo du reçu de paiement de La Poste.' }, { status: 400 });
     }
@@ -185,15 +188,23 @@ export async function POST(req: NextRequest) {
       p_payment_method: paymentMethod,
       p_payment_ref: paymentRef ?? null,
       p_payment_proof_path: proofPath,
+      p_idempotency_key: idempotencyKey,
     });
 
     if (error || !createdOrders?.[0]) {
       if (proofPath) await supabaseAdmin.storage.from('uniform-payment-proofs').remove([proofPath]);
+      if (error?.message.includes('IDEMPOTENCY_KEY_REUSED')) {
+        return NextResponse.json({ error: 'Cette clé correspond déjà à une commande différente.' }, { status: 409 });
+      }
       throw error || new Error('La création de la commande n’a retourné aucun résultat.');
     }
 
     const order = createdOrders[0];
-    return NextResponse.json({ success: true, order }, { status: 201 });
+    if (proofPath && order.payment_proof_path !== proofPath) {
+      await supabaseAdmin.storage.from('uniform-payment-proofs').remove([proofPath]);
+    }
+    const { idempotency_key: _idempotencyKey, payment_proof_path: _proofPath, ...safeOrder } = order;
+    return NextResponse.json({ success: true, order: safeOrder });
   } catch (error) {
     console.error('Uniforms POST error:', error);
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 });
@@ -211,7 +222,9 @@ export async function PUT(req: NextRequest) {
 
     if (!z.string().uuid().safeParse(orderId).success || !orderStatusSchema.safeParse(newStatus).success) return NextResponse.json({ error: 'Validation invalide' }, { status: 400 });
 
-    const { data: order } = await supabaseAdmin.from('uniform_orders').select('*').eq('id', orderId).single();
+    const { data: order, error: orderError } = await supabaseAdmin.from('uniform_orders')
+      .select('id, status, validated1_by').eq('id', orderId).maybeSingle();
+    if (orderError) throw orderError;
     if (!order) return NextResponse.json({ error: 'Commande non trouvée' }, { status: 404 });
 
     const expectedNextStatus: Record<string, string[]> = {
@@ -243,7 +256,7 @@ export async function PUT(req: NextRequest) {
       .update(updateData)
       .eq('id', orderId)
       .eq('status', order.status)
-      .select()
+      .select('id, member_id, taille, quantity, status, total_amount, payment_method, payment_ref, validated1_by, validated1_at, validated2_by, validated2_at, livred_at, notes, created_at, updated_at')
       .maybeSingle();
     if (error) throw error;
     if (!updated) return NextResponse.json({ error: 'La commande a déjà été modifiée. Rechargez la liste avant de réessayer.' }, { status: 409 });
@@ -265,7 +278,9 @@ export async function DELETE(req: NextRequest) {
     const orderId = searchParams.get('id');
     if (!orderId) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
 
-    const { data: order } = await supabaseAdmin.from('uniform_orders').select('*').eq('id', orderId).single();
+    const { data: order, error: orderError } = await supabaseAdmin.from('uniform_orders')
+      .select('id').eq('id', orderId).maybeSingle();
+    if (orderError) throw orderError;
     if (!order) return NextResponse.json({ error: 'Commande non trouvée' }, { status: 404 });
 
     const { error } = await supabaseAdmin.from('uniform_orders').delete().eq('id', orderId);

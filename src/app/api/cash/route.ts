@@ -31,11 +31,20 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || '';
     const { page, limit, from, to } = getPagination(searchParams, 20);
 
+    if (type && !['DEPOSIT', 'WITHDRAWAL', 'PAYMENT', 'TRANSFER', 'REFUND'].includes(type)) {
+      return NextResponse.json({ error: 'Type de transaction invalide' }, { status: 400 });
+    }
+    if (status && !['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED'].includes(status)) {
+      return NextResponse.json({ error: 'Statut de transaction invalide' }, { status: 400 });
+    }
+    if (registerId.length > 64) return NextResponse.json({ error: 'Caisse invalide' }, { status: 400 });
+
     let query = supabaseAdmin
       .from('cash_transactions')
       .select(`
-        *,
-        register:cash_registers(*),
+        id, register_id, type, amount, description, payment_method, member_id, status,
+        validated_by, validated_at, created_at, updated_at,
+        register:cash_registers(id, name, balance),
         member:members!cash_transactions_member_id_fkey(id, first_name, last_name, matricule),
         validator:members!cash_transactions_validated_by_fkey(id, first_name, last_name)
       `, { count: 'exact' });
@@ -50,7 +59,7 @@ export async function GET(req: NextRequest) {
 
     if (error) throw error;
 
-    const transactions = (transactionsRaw || []).map(t => ({
+    const transactions = (transactionsRaw || []).map((t: any) => ({
       ...t,
       registerId: t.register_id,
       memberId: t.member_id,
@@ -93,12 +102,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Données manquantes' }, { status: 400 });
     }
 
-    const { data: register } = await supabaseAdmin
+    const { data: register, error: registerError } = await supabaseAdmin
       .from('cash_registers')
       .select('id')
       .eq('id', registerId)
       .eq('is_active', true)
       .maybeSingle();
+    if (registerError) throw registerError;
     if (!register) {
       return NextResponse.json({ error: 'Aucune caisse officielle active n’est configurée.' }, { status: 409 });
     }
@@ -119,12 +129,13 @@ export async function POST(req: NextRequest) {
       idempotency_key: idempotencyKey,
       idempotency_actor_id: session.id,
     };
-    const { data: tx, error } = await supabaseAdmin.from('cash_transactions').insert(transactionPayload).select().single();
+    const transactionColumns = 'id, register_id, type, amount, description, payment_method, member_id, status, validated_by, validated_at, created_at, updated_at';
+    const { data: tx, error } = await supabaseAdmin.from('cash_transactions').insert(transactionPayload).select(transactionColumns).single();
 
     if (error?.code === '23505') {
       const { data: existing, error: existingError } = await supabaseAdmin
         .from('cash_transactions')
-        .select('*')
+        .select(`${transactionColumns}, idempotency_actor_id`)
         .eq('idempotency_key', idempotencyKey)
         .maybeSingle();
       if (existingError) throw existingError;
@@ -139,8 +150,9 @@ export async function POST(req: NextRequest) {
         && existing.member_id === transactionPayload.member_id;
       if (!sameRequest) return NextResponse.json({ error: 'Cette clé a déjà été utilisée pour une autre transaction.' }, { status: 409 });
 
+      const { idempotency_actor_id: _idempotencyActorId, ...safeExisting } = existing;
       return NextResponse.json({ success: true, transaction: {
-        ...existing,
+        ...safeExisting,
         registerId: existing.register_id,
         memberId: existing.member_id,
         paymentMethod: existing.payment_method,
@@ -189,7 +201,8 @@ export async function PUT(req: NextRequest) {
 
     if (!transactionId) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
 
-    const { data: tx, error: transactionError } = await supabaseAdmin.from('cash_transactions').select('*').eq('id', transactionId).maybeSingle();
+    const { data: tx, error: transactionError } = await supabaseAdmin.from('cash_transactions')
+      .select('id, register_id, type, amount, status').eq('id', transactionId).maybeSingle();
     if (transactionError) throw transactionError;
     if (!tx) return NextResponse.json({ error: 'Transaction non trouvée' }, { status: 404 });
     if (tx.status !== 'PENDING') {
@@ -212,7 +225,8 @@ export async function PUT(req: NextRequest) {
       status, 
       validated_by: session.id, 
       validated_at: new Date().toISOString()
-    }).eq('id', transactionId).eq('status', 'PENDING').select().maybeSingle();
+    }).eq('id', transactionId).eq('status', 'PENDING')
+      .select('id, register_id, type, amount, description, payment_method, member_id, status, validated_by, validated_at, created_at, updated_at').maybeSingle();
 
     if (error?.code === 'P0001' && error.message.includes('INSUFFICIENT_CASH_BALANCE')) {
       return NextResponse.json({ error: 'Solde insuffisant pour valider cette transaction.' }, { status: 409 });

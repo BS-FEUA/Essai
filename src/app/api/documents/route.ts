@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 
     let query = supabaseAdmin
       .from('documents')
-      .select('*', { count: 'exact' })
+      .select('id, title, type, file_name, file_size, mime_type, file_url, member_id, download_count, is_public, annee_scolaire, description, created_at, updated_at', { count: 'exact' })
       .eq('member_id', memberId);
 
     if (type) query = query.eq('type', type);
@@ -61,7 +61,9 @@ export async function DELETE(req: NextRequest) {
     const docId = searchParams.get('id');
     if (!docId) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
 
-    const { data: doc } = await supabaseAdmin.from('documents').select('*').eq('id', docId).single();
+    const { data: doc, error: documentError } = await supabaseAdmin.from('documents')
+      .select('id, member_id, file_url').eq('id', docId).maybeSingle();
+    if (documentError) throw documentError;
     if (!doc) return NextResponse.json({ error: 'Document non trouvé' }, { status: 404 });
     if (doc.member_id !== session.id && !canAccess(session.accessLevel, 'MASTER')) {
       return NextResponse.json({ error: 'Accès refusé' }, { status: 403 });

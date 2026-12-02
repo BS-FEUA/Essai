@@ -27,6 +27,23 @@ export async function GET(req: NextRequest) {
     if (section === 'overview') {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
+      const overviewResults = await Promise.all([
+        supabaseAdmin.from('members').select('id', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
+        supabaseAdmin.from('members').select('id', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').eq('status', 'ACTIVE'),
+        supabaseAdmin.from('members').select('id', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').eq('status', 'PENDING_VALIDATION'),
+        supabaseAdmin.from('cash_registers').select('balance').eq('is_active', true),
+        supabaseAdmin.from('cash_transactions').select('id', { count: 'exact', head: true }).eq('status', 'COMPLETED'),
+        supabaseAdmin.from('uniform_orders').select('id', { count: 'exact', head: true }),
+        supabaseAdmin.from('uniform_orders').select('id', { count: 'exact', head: true }).eq('status', 'EN_ATTENTE'),
+        supabaseAdmin.from('members').select('id', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').gte('last_login_at', sevenDaysAgo),
+        supabaseAdmin.from('members').select('access_level').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
+        supabaseAdmin.from('members').select('institution').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').not('institution', 'is', null),
+        supabaseAdmin.from('members').select('filiere').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').not('filiere', 'is', null),
+        supabaseAdmin.from('members').select('fiche_soumise').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
+      ]);
+      const overviewError = overviewResults.find((result) => result.error)?.error;
+      if (overviewError) throw overviewError;
+
       const [
         { count: totalMembers },
         { count: activeMembers },
@@ -40,20 +57,7 @@ export async function GET(req: NextRequest) {
         { data: membersByInstitutionRaw },
         { data: membersByFiliereRaw },
         { data: ficheStatsRaw },
-      ] = await Promise.all([
-        supabaseAdmin.from('members').select('*', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
-        supabaseAdmin.from('members').select('*', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').eq('status', 'ACTIVE'),
-        supabaseAdmin.from('members').select('*', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').eq('status', 'PENDING_VALIDATION'),
-        supabaseAdmin.from('cash_registers').select('balance').eq('is_active', true),
-        supabaseAdmin.from('cash_transactions').select('*', { count: 'exact', head: true }).eq('status', 'COMPLETED'),
-        supabaseAdmin.from('uniform_orders').select('*', { count: 'exact', head: true }),
-        supabaseAdmin.from('uniform_orders').select('*', { count: 'exact', head: true }).eq('status', 'EN_ATTENTE'),
-        supabaseAdmin.from('members').select('*', { count: 'exact', head: true }).not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').gte('last_login_at', sevenDaysAgo),
-        supabaseAdmin.from('members').select('access_level').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
-        supabaseAdmin.from('members').select('institution').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').not('institution', 'is', null),
-        supabaseAdmin.from('members').select('filiere').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT').not('filiere', 'is', null),
-        supabaseAdmin.from('members').select('fiche_soumise').not('email', 'like', 'deleted+%@example.invalid').neq('status', 'IGNORANT'),
-      ]);
+      ] = overviewResults;
 
       const totalBalance = (registersData || []).reduce((sum: number, r: any) => sum + (r.balance || 0), 0);
 

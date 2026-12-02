@@ -5,13 +5,13 @@ import { canAccess, getSession } from '@/lib/auth';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const landaOrderSchema = z.object({
-  name: z.string().min(2, 'Nom requis'),
-  phone: z.string().min(8, 'Téléphone requis'),
+  name: z.string().trim().min(2, 'Nom requis').max(120),
+  phone: z.string().trim().min(8, 'Téléphone requis').max(30),
   email: z.string().email('Email invalide').optional().or(z.literal('')),
-  size: z.string().min(1, 'Taille requise'),
+  size: z.string().trim().min(1, 'Taille requise').max(20),
   quantity: z.number().int().min(1).max(10),
-  institution: z.string().optional(),
-  notes: z.string().optional(),
+  institution: z.string().trim().max(150).optional(),
+  notes: z.string().trim().max(1000).optional(),
 });
 
 const UNIT_PRICE = 15000;
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
         notes: notesJson,
         // member_id is intentionally left NULL for public "Landa" orders
       })
-      .select()
+      .select('id')
       .single();
 
     if (orderError) throw orderError;
@@ -83,7 +83,7 @@ export async function GET() {
     // Public Landa orders have NULL member_id
     const { data: ordersRaw, error } = await supabaseAdmin
       .from('uniform_orders')
-      .select('*')
+      .select('id, member_id, taille, quantity, status, total_amount, payment_method, payment_ref, notes, created_at, updated_at')
       .is('member_id', null)
       .order('created_at', { ascending: false });
 

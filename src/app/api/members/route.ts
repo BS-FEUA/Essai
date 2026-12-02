@@ -17,6 +17,17 @@ const profileUpdateSchema = z.object({
   filiere: z.string().trim().max(150).optional(),
   niveau: z.string().trim().max(80).optional(),
 }).strict();
+const memberAdminUpdateSchema = z.object({
+  memberId: z.string().uuid(),
+  accessLevel: accessLevelSchema.optional(),
+  status: memberStatusSchema.optional(),
+  firstName: z.string().trim().min(1).max(80).optional(),
+  lastName: z.string().trim().min(1).max(80).optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
+  institution: z.string().trim().max(150).optional(),
+  filiere: z.string().trim().max(150).optional(),
+  niveau: z.string().trim().max(80).optional(),
+}).strict();
 
 export async function GET(req: NextRequest) {
   try {
@@ -93,8 +104,16 @@ export async function PUT(req: NextRequest) {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
 
-    const body = await req.json();
-    const { memberId, accessLevel, status, ...updateData } = body;
+    let body: unknown;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: 'Corps JSON invalide' }, { status: 400 }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Données invalides' }, { status: 400 });
+    }
+    const hasMemberId = 'memberId' in body;
+    if (hasMemberId) {
+      const parsed = memberAdminUpdateSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: 'Données de membre invalides' }, { status: 400 });
+      const { memberId, accessLevel, status, ...updateData } = parsed.data;
 
     if (memberId) {
       // Updating another member - need MASTER+ access
@@ -102,7 +121,8 @@ export async function PUT(req: NextRequest) {
         return NextResponse.json({ error: 'Accès refusé' }, { status: 403 });
       }
 
-      const { data: target, error: targetError } = await supabaseAdmin.from('members').select('*').eq('id', memberId).single();
+      const { data: target, error: targetError } = await supabaseAdmin.from('members')
+        .select('id, access_level, status').eq('id', memberId).maybeSingle();
       if (targetError && targetError.code !== 'PGRST116') throw targetError;
       
       // Validation of a new registration is exclusively a CEO operation.
@@ -132,7 +152,7 @@ export async function PUT(req: NextRequest) {
         return NextResponse.json({ error: 'Impossible de modifier ce niveau d\'accès' }, { status: 403 });
       }
 
-      const updatePayload: any = {};
+      const updatePayload: Record<string, unknown> = {};
       if (updateData.firstName) updatePayload.first_name = updateData.firstName;
       if (updateData.lastName) updatePayload.last_name = updateData.lastName;
       if (updateData.phone !== undefined) updatePayload.phone = updateData.phone;
@@ -161,7 +181,8 @@ export async function PUT(req: NextRequest) {
         return NextResponse.json({ error: 'Aucune modification fournie' }, { status: 400 });
       }
 
-      const { data: updated, error } = await supabaseAdmin.from('members').update(updatePayload).eq('id', memberId).select().single();
+      const { data: updated, error } = await supabaseAdmin.from('members').update(updatePayload).eq('id', memberId)
+        .select('id, matricule, first_name, last_name, access_level, status, phone, institution, filiere, niveau').single();
       if (error) throw error;
 
       const { error: auditError } = await supabaseAdmin.from('audit_logs').insert({
@@ -175,9 +196,11 @@ export async function PUT(req: NextRequest) {
 
       return NextResponse.json({ success: true, member: updated });
     }
+    }
 
     // Updating own profile
-    const parsedProfile = profileUpdateSchema.safeParse(updateData);
+    const { memberId: _memberId, accessLevel: _accessLevel, status: _status, ...profileBody } = body as Record<string, unknown>;
+    const parsedProfile = profileUpdateSchema.safeParse(profileBody);
     if (!parsedProfile.success) {
       return NextResponse.json({ error: parsedProfile.error.issues[0]?.message || 'Informations de profil invalides.' }, { status: 400 });
     }
@@ -197,7 +220,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const badgeProfileFields = ['firstName', 'lastName', 'institution', 'filiere', 'niveau'];
-    if (badgeProfileFields.some((field) => updateData[field] !== undefined)) {
+    if (badgeProfileFields.some((field) => profile[field as keyof typeof profile] !== undefined)) {
       const { data: currentBadge, error: badgeError } = await supabaseAdmin
         .from('members').select('badge_status, first_name, last_name, institution, filiere, niveau').eq('id', session.id).single();
       if (badgeError) throw badgeError;
@@ -217,7 +240,8 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    const { data: updated, error } = await supabaseAdmin.from('members').update(updatePayload).eq('id', session.id).select().single();
+    const { data: updated, error } = await supabaseAdmin.from('members').update(updatePayload).eq('id', session.id)
+      .select('id, first_name, last_name, phone, address, city, institution, filiere, niveau').single();
     if (error) throw error;
 
     const { error: auditError } = await supabaseAdmin.from('audit_logs').insert({
@@ -250,7 +274,8 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Impossible de supprimer votre propre compte CEO' }, { status: 400 });
     }
 
-    const { data: target, error: targetError } = await supabaseAdmin.from('members').select('*').eq('id', memberId).single();
+    const { data: target, error: targetError } = await supabaseAdmin.from('members')
+      .select('id, first_name, last_name').eq('id', memberId).maybeSingle();
     if (targetError && targetError.code !== 'PGRST116') throw targetError;
     if (!target) return NextResponse.json({ error: 'Membre non trouvé' }, { status: 404 });
 

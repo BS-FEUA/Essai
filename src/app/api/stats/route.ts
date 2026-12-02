@@ -15,7 +15,7 @@ export async function GET() {
       { count: unreadMsgs },
       { count: unreadNotifs },
     ] = await Promise.all([
-      supabaseAdmin.from('members').select('*').eq('id', session.id).single(),
+      supabaseAdmin.from('members').select('id, matricule, first_name, last_name, email, phone, access_level, status, institution, filiere, niveau, photo_url, fiche_soumise, carte_etudiant, last_login_at, date_of_birth, created_at, updated_at').eq('id', session.id).single(),
       supabaseAdmin.from('documents').select('*', { count: 'exact', head: true }).eq('member_id', session.id),
       supabaseAdmin.from('uniform_orders').select('*', { count: 'exact', head: true }).eq('member_id', session.id),
       supabaseAdmin.from('cash_transactions').select('*', { count: 'exact', head: true }).eq('member_id', session.id).eq('status', 'COMPLETED'),

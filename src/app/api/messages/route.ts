@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/db';
 import { getSession, canSendMessage } from '@/lib/auth';
 import { sendWebPushToMembers } from '@/lib/firebase-admin';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export async function GET(req: NextRequest) {
   try {
@@ -114,6 +115,10 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
+
+    if (!await checkRateLimit(`message-send:${session.id}`, 20, 15 * 60 * 1000)) {
+      return NextResponse.json({ error: 'Trop de messages. Réessayez plus tard.' }, { status: 429 });
+    }
 
     const body = await req.json();
     const { content, scope = 'PLENIARY', recipientId } = body;

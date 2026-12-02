@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useAppStore, canAccess, apiFetch } from '@/lib/store';
 import { orderBadge } from './view-utils';
@@ -39,6 +39,7 @@ export function UniformsView() {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
   const [orderForm, setOrderForm] = useState({ taille: 'M', quantity: '1', notes: '', paymentMethod: 'ESPECES' });
+  const orderRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const userLevel = member?.accessLevel || 'IGN';
   const isAdmin = canAccess(userLevel, 'MASTER');
@@ -70,10 +71,19 @@ export function UniformsView() {
       formData.set('notes', orderForm.notes);
       formData.set('paymentMethod', orderForm.paymentMethod);
       if (paymentProof) formData.set('paymentProof', paymentProof);
+      const fingerprint = JSON.stringify({
+        ...orderForm,
+        paymentProof: paymentProof ? [paymentProof.name, paymentProof.size, paymentProof.lastModified] : null,
+      });
+      if (!orderRequestRef.current || orderRequestRef.current.fingerprint !== fingerprint) {
+        orderRequestRef.current = { fingerprint, key: window.crypto.randomUUID() };
+      }
+      formData.set('idempotencyKey', orderRequestRef.current.key);
       await apiFetch('/api/uniforms', {
         method: 'POST',
         body: formData,
       });
+      orderRequestRef.current = null;
       setOrderOpen(false);
       setOrderForm({ taille: 'M', quantity: '1', notes: '', paymentMethod: 'ESPECES' });
       setPaymentProof(null);

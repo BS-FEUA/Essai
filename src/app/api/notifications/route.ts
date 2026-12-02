@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { z } from 'zod';
+
+const notificationUpdateSchema = z.union([
+  z.object({ markAll: z.literal(true) }).strict(),
+  z.object({ id: z.string().uuid(), status: z.literal('READ').optional() }).strict(),
+]);
 
 export async function GET() {
   try {
@@ -13,7 +19,7 @@ export async function GET() {
     ] = await Promise.all([
       supabaseAdmin
         .from('notifications')
-        .select('*')
+        .select('id, member_id, title, content, link, status, created_at, channel')
         .eq('member_id', session.id)
         .order('created_at', { ascending: false })
         .limit(30),
@@ -47,21 +53,22 @@ export async function PUT(req: NextRequest) {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
 
-    const body = await req.json();
-    const { id, markAll } = body;
-
-    if (markAll) {
+    let body: unknown;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: 'Corps JSON invalide' }, { status: 400 }); }
+    const parsed = notificationUpdateSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: 'Mise à jour invalide' }, { status: 400 });
+    if ('markAll' in parsed.data) {
       const { error } = await supabaseAdmin
         .from('notifications')
         .update({ status: 'READ' })
         .eq('member_id', session.id)
         .eq('status', 'UNREAD');
       if (error) throw error;
-    } else if (id) {
+    } else {
       const { error } = await supabaseAdmin
         .from('notifications')
         .update({ status: 'READ' })
-        .eq('id', id)
+        .eq('id', parsed.data.id)
         .eq('member_id', session.id);
       if (error) throw error;
     }

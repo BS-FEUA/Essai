@@ -14,26 +14,28 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const { data: memberRaw, error: memberError } = await supabaseAdmin
       .from('members')
-      .select('*')
+      .select('id, matricule, first_name, last_name, email, phone, access_level, status, institution, filiere, niveau, photo_url, fiche_soumise, carte_etudiant, date_of_birth, created_at, updated_at, last_login_at')
       .eq('id', id)
       .single();
 
     if (memberError || !memberRaw) return NextResponse.json({ error: 'Membre non trouvé' }, { status: 404 });
 
     // Fetch related data in parallel
-    const [
-      { data: documents },
-      { data: cashTransactions },
-      { data: uniformOrders },
-      { data: notifications },
-    ] = await Promise.all([
-      supabaseAdmin.from('documents').select('*').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
-      supabaseAdmin.from('cash_transactions').select('*, register:cash_registers(*)').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
-      supabaseAdmin.from('uniform_orders').select('*').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
+    const relatedResults = await Promise.all([
+      supabaseAdmin.from('documents').select('id, title, type, file_name, file_size, mime_type, file_url, member_id, created_at').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
+      supabaseAdmin.from('cash_transactions').select('id, register_id, member_id, type, amount, description, status, created_at, register:cash_registers(id, name)').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
+      supabaseAdmin.from('uniform_orders').select('id, member_id, taille, quantity, status, total_amount, created_at').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
       session.id === id
-        ? supabaseAdmin.from('notifications').select('*').eq('member_id', session.id).order('created_at', { ascending: false }).limit(5)
+        ? supabaseAdmin.from('notifications').select('id, member_id, title, content, status, created_at, link').eq('member_id', session.id).order('created_at', { ascending: false }).limit(5)
         : Promise.resolve({ data: [], error: null }),
     ]);
+    const relatedError = relatedResults.find((result) => result.error)?.error;
+    if (relatedError) throw relatedError;
+    const [documentsResult, cashResult, ordersResult, notificationsResult] = relatedResults;
+    const documents = documentsResult.data;
+    const cashTransactions = cashResult.data;
+    const uniformOrders = ordersResult.data;
+    const notifications = notificationsResult.data;
 
     const canViewFinancialDetails = canAccess(session.accessLevel, 'MAST_IN');
 

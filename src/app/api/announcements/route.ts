@@ -1,12 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/db';
 import { getSession, canAccess } from '@/lib/auth';
+import { z } from 'zod';
+
+const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(10_000),
+  isUrgent: z.boolean().optional().default(false),
+});
+
+const updateAnnouncementSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string().trim().min(1).max(200).optional(),
+  content: z.string().trim().min(1).max(10_000).optional(),
+  isUrgent: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+}).refine(({ title, content, isUrgent, isActive }) =>
+  title !== undefined || content !== undefined || isUrgent !== undefined || isActive !== undefined,
+);
 
 export async function GET() {
   try {
     const { data: announcementsRaw, error } = await supabaseAdmin
       .from('announcements')
-      .select('*')
+      .select('id, title, content, is_urgent, is_active, created_by, created_at, updated_at')
       .eq('is_active', true)
       .order('is_urgent', { ascending: false })
       .order('created_at', { ascending: false })
@@ -36,15 +53,16 @@ export async function POST(req: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
     if (!canAccess(session.accessLevel, 'MAST')) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 });
 
-    const body = await req.json();
-    const { title, content, isUrgent } = body;
-
-    if (!title || !content) return NextResponse.json({ error: 'Titre et contenu requis' }, { status: 400 });
+    let body: unknown;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: 'Corps JSON invalide' }, { status: 400 }); }
+    const parsed = createAnnouncementSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: 'Annonce invalide' }, { status: 400 });
+    const { title, content, isUrgent } = parsed.data;
 
     const { data: announcement, error } = await supabaseAdmin
       .from('announcements')
-      .insert({ title, content, is_urgent: isUrgent || false, created_by: session.id })
-      .select()
+      .insert({ title, content, is_urgent: isUrgent, created_by: session.id })
+      .select('id, title, content, is_urgent, is_active, created_by, created_at, updated_at')
       .single();
 
     if (error) throw error;
@@ -62,21 +80,24 @@ export async function PUT(req: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 });
     if (!canAccess(session.accessLevel, 'MAST')) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 });
 
-    const body = await req.json();
-    const { id, title, content, isUrgent, isActive } = body;
-    if (!id) return NextResponse.json({ error: 'ID d\'annonce requis' }, { status: 400 });
+    let body: unknown;
+    try { body = await req.json(); } catch { return NextResponse.json({ error: 'Corps JSON invalide' }, { status: 400 }); }
+    const parsed = updateAnnouncementSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: 'Mise à jour invalide' }, { status: 400 });
+    const { id, title, content, isUrgent, isActive } = parsed.data;
 
-    const updateData: any = {};
-    if (typeof title === 'string') updateData.title = title;
-    if (typeof content === 'string') updateData.content = content;
-    if (typeof isUrgent === 'boolean') updateData.is_urgent = isUrgent;
-    if (typeof isActive === 'boolean') updateData.is_active = isActive;
+    const updateData = {
+      ...(title !== undefined && { title }),
+      ...(content !== undefined && { content }),
+      ...(isUrgent !== undefined && { is_urgent: isUrgent }),
+      ...(isActive !== undefined && { is_active: isActive }),
+    };
 
     const { data: updated, error } = await supabaseAdmin
       .from('announcements')
       .update(updateData)
       .eq('id', id)
-      .select()
+      .select('id, title, content, is_urgent, is_active, created_by, created_at, updated_at')
       .single();
 
     if (error) throw error;
@@ -103,7 +124,9 @@ export async function DELETE(req: NextRequest) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
 
-    const { data: ann } = await supabaseAdmin.from('announcements').select('*').eq('id', id).single();
+    const { data: ann, error: announcementError } = await supabaseAdmin.from('announcements')
+      .select('id, title').eq('id', id).maybeSingle();
+    if (announcementError) throw announcementError;
     if (!ann) return NextResponse.json({ error: 'Annonce introuvable' }, { status: 404 });
 
     const { error } = await supabaseAdmin.from('announcements').delete().eq('id', id);

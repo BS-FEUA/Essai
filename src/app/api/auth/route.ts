@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       // Check if account is active in members table
       const { data: member, error: memberError } = await supabaseAdmin
         .from('members')
-        .select('*')
+        .select('id, matricule, first_name, last_name, email, phone, access_level, status, institution, filiere, niveau, photo_url')
         .eq('id', data.user.id)
         .single();
 

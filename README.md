@@ -4,9 +4,12 @@ Application web de gestion du Bureau Syndical de Lokossa (FEUA).
 
 ## Démarrage local
 
-1. Copiez `.env.example` vers `.env.local` et définissez un `SESSION_SECRET` long et aléatoire.
-2. Exécutez `npm.cmd run db:generate`, puis `npm.cmd run db:push`.
-3. Exécutez `npm.cmd run dev`.
+1. Installez les dépendances avec `npm ci`.
+2. Copiez `.env.example` vers `.env.local`, puis renseignez les clés Supabase du projet de développement. Les variables Google Drive et Firebase ne sont requises que si ces fonctions sont utilisées.
+3. Appliquez, dans l’ordre, les migrations de `supabase/migrations/` au projet Supabase de développement. Vous pouvez utiliser la Supabase CLI (`supabase link`, puis `supabase db push`) ou le SQL Editor du tableau de bord.
+4. Lancez l’application avec `npm run dev`.
+
+Ce dépôt n’utilise pas `SESSION_SECRET` ni les scripts `db:generate`/`db:push` de Prisma. N’appliquez pas les migrations de développement directement sur la base de production.
 
 ## Préparer le déploiement
 

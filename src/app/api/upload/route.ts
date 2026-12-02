@@ -81,22 +81,43 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const formData = await req.formData();
+    let formData: FormData;
+    try {
+      formData = await req.formData();
+    } catch {
+      return NextResponse.json({ error: 'Formulaire de téléversement invalide.' }, { status: 400 });
+    }
     const file = formData.get('file');
     if (!(file instanceof File)) return NextResponse.json({ error: 'Fichier requis' }, { status: 400 });
     if (!ALLOWED_MIME_TYPES.has(file.type)) return NextResponse.json({ error: 'Type de fichier non autorisé' }, { status: 400 });
     if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: 'Le fichier doit faire au plus 10 Mo' }, { status: 400 });
 
-    const title = ((formData.get('title') as string) || '').trim().slice(0, 150);
-    const description = ((formData.get('description') as string) || '').trim().slice(0, 1000);
+    const rawTitle = formData.get('title');
+    const rawDescription = formData.get('description');
+    if ((rawTitle !== null && typeof rawTitle !== 'string') || (rawDescription !== null && typeof rawDescription !== 'string')) {
+      return NextResponse.json({ error: 'Titre et description doivent être du texte.' }, { status: 400 });
+    }
+    const title = (rawTitle || '').trim().slice(0, 150);
+    const description = (rawDescription || '').trim().slice(0, 1000);
     if (!title || !description) return NextResponse.json({ error: 'Titre et description requis' }, { status: 400 });
 
-    const requestedType = (formData.get('type') as string) || 'AUTRE';
+    const rawType = formData.get('type');
+    if (rawType !== null && typeof rawType !== 'string') {
+      return NextResponse.json({ error: 'Type de document invalide' }, { status: 400 });
+    }
+    const requestedType = rawType || 'AUTRE';
     if (!DOCUMENT_TYPES.includes(requestedType as (typeof DOCUMENT_TYPES)[number])) {
       return NextResponse.json({ error: 'Type de document invalide' }, { status: 400 });
     }
     const type = requestedType as (typeof DOCUMENT_TYPES)[number];
-    const anneeScolaire = (formData.get('anneeScolaire') as string) || '2025-2026';
+    const rawAnneeScolaire = formData.get('anneeScolaire');
+    if (rawAnneeScolaire !== null && typeof rawAnneeScolaire !== 'string') {
+      return NextResponse.json({ error: 'Année scolaire invalide.' }, { status: 400 });
+    }
+    const anneeScolaire = rawAnneeScolaire || '2025-2026';
+    if (!/^\d{4}-\d{4}$/.test(anneeScolaire)) {
+      return NextResponse.json({ error: 'L’année scolaire doit respecter le format AAAA-AAAA.' }, { status: 400 });
+    }
 
     const bytes = await file.arrayBuffer();
     const fileBuffer = Buffer.from(bytes);

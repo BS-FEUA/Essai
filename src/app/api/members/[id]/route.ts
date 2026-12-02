@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     // Fetch related data in parallel
     const relatedResults = await Promise.all([
-      supabaseAdmin.from('documents').select('id, title, type, file_name, file_size, mime_type, file_url, member_id, created_at').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
+      supabaseAdmin.from('documents').select('id, title, type, file_name, file_size, mime_type, member_id, created_at').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
       supabaseAdmin.from('cash_transactions').select('id, register_id, member_id, type, amount, description, status, created_at, register:cash_registers(id, name)').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
       supabaseAdmin.from('uniform_orders').select('id, member_id, taille, quantity, status, total_amount, created_at').eq('member_id', id).order('created_at', { ascending: false }).limit(10),
       session.id === id
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       dateOfBirth: memberRaw.date_of_birth,
       createdAt: memberRaw.created_at,
       updatedAt: memberRaw.updated_at,
-      documents: (documents || []).map(d => ({ ...d, fileName: d.file_name, fileSize: d.file_size, mimeType: d.mime_type, fileUrl: d.file_url, memberId: d.member_id })),
+      documents: (documents || []).map(d => ({ ...d, fileName: d.file_name, fileSize: d.file_size, mimeType: d.mime_type, memberId: d.member_id })),
       cashTransactions: canViewFinancialDetails
         ? (cashTransactions || []).map(t => ({ ...t, registerId: t.register_id, memberId: t.member_id }))
         : [],

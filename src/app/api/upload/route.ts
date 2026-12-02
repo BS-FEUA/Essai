@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       member_id: session.id,
       annee_scolaire: anneeScolaire,
       description,
-    }).select().single();
+    }).select('id, title, type, file_name, file_size, mime_type, member_id, annee_scolaire, created_at').single();
 
     if (docError) {
       // Avoid leaving an orphaned file in Drive when metadata persistence fails.
@@ -143,11 +143,12 @@ export async function POST(req: NextRequest) {
     });
 
     const mappedDoc = {
-      ...doc,
+      id: doc.id,
+      title: doc.title,
+      type: doc.type,
       fileName: doc.file_name,
       fileSize: doc.file_size,
       mimeType: doc.mime_type,
-      fileUrl: doc.file_url,
       memberId: doc.member_id,
       anneeScolaire: doc.annee_scolaire,
       createdAt: doc.created_at,

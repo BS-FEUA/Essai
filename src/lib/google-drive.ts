@@ -84,6 +84,15 @@ export async function uploadToGoogleDrive(options: {
   };
 }
 
+export async function downloadFromGoogleDrive(fileId: string) {
+  const drive = getDriveClient();
+  const { data } = await drive.files.get(
+    { fileId, alt: 'media', supportsAllDrives: true },
+    { responseType: 'stream' },
+  );
+  return data;
+}
+
 export async function deleteFromGoogleDrive(fileId: string) {
   const drive = getDriveClient();
   await drive.files.delete({ fileId, supportsAllDrives: true });

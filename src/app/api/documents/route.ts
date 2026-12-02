@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 
     let query = supabaseAdmin
       .from('documents')
-      .select('id, title, type, file_name, file_size, mime_type, file_url, member_id, download_count, is_public, annee_scolaire, description, created_at, updated_at', { count: 'exact' })
+      .select('id, title, type, file_name, file_size, mime_type, member_id, download_count, is_public, annee_scolaire, description, created_at, updated_at', { count: 'exact' })
       .eq('member_id', memberId);
 
     if (type) query = query.eq('type', type);
@@ -36,7 +36,6 @@ export async function GET(req: NextRequest) {
       fileName: d.file_name,
       fileSize: d.file_size,
       mimeType: d.mime_type,
-      fileUrl: d.file_url,
       memberId: d.member_id,
       downloadCount: d.download_count,
       isPublic: d.is_public,

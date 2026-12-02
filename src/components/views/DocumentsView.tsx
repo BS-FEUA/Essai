@@ -17,7 +17,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-  FileText, Upload, Trash2, ChevronLeft, ChevronRight, FileUp, Loader2,
+  FileText, Upload, Trash2, ChevronLeft, ChevronRight, FileUp, Loader2, Download,
 } from 'lucide-react';
 
 const pageVariants = {
@@ -34,6 +34,8 @@ export function DocumentsView() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [downloadError, setDownloadError] = useState('');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [uploadForm, setUploadForm] = useState({ title: '', description: '', type: 'AUTRE', anneeScolaire: '2025-2026' });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,6 +90,34 @@ export function DocumentsView() {
     } catch { /* ignore */ }
   };
 
+  const handleDownload = async (doc: any) => {
+    setDownloadingId(doc.id);
+    setDownloadError('');
+    try {
+      const response = await fetch(`/api/documents/${encodeURIComponent(doc.id)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Impossible de télécharger le document.');
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = doc.fileName || 'document';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : 'Impossible de télécharger le document.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const docTypeIcon: Record<string, string> = {
     CARTE_ETUDIANT: '🪪',
     FICHE_PRE_INSCRIPTION: '📝',
@@ -99,6 +129,7 @@ export function DocumentsView() {
   return (
     <motion.div {...pageVariants} className="space-y-6">
       <h1 className="text-2xl font-bold flex items-center gap-2"><FileText className="h-6 w-6 text-[var(--feua-green)]" />Mes Documents</h1>
+      {downloadError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{downloadError}</p>}
 
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent>
@@ -169,7 +200,12 @@ export function DocumentsView() {
                         <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${docTypeColors[doc.type] || ''}`}>{doc.type.replace(/_/g, ' ')}</span>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => handleDelete(doc.id)}><Trash2 className="h-4 w-4" /></Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Télécharger ${doc.title}`} title="Télécharger" disabled={downloadingId !== null} onClick={() => void handleDownload(doc)}>
+                        {downloadingId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" aria-label={`Supprimer ${doc.title}`} onClick={() => handleDelete(doc.id)}><Trash2 className="h-4 w-4" /></Button>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>{new Date(doc.createdAt).toLocaleDateString('fr-FR')}</span>

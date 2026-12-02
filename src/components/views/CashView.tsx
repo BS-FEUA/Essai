@@ -167,7 +167,7 @@ export function CashView() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Montant (FCFA)</Label><Input type="number" value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} required /></div>
+              <div className="space-y-2"><Label>Montant (FCFA)</Label><Input type="number" min="1" max="10000000" step="1" value={txForm.amount} onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })} required /></div>
               <div className="space-y-2"><Label>Description</Label><Input value={txForm.description} onChange={(e) => setTxForm({ ...txForm, description: e.target.value })} /></div>
               <div className="space-y-2">
                 <Label>Mode de paiement</Label>

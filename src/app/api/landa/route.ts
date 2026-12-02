@@ -6,7 +6,8 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const landaOrderSchema = z.object({
   name: z.string().trim().min(2, 'Nom requis').max(120),
-  phone: z.string().trim().min(8, 'Téléphone requis').max(30),
+  phone: z.string().trim().min(8, 'Téléphone requis').max(30)
+    .refine((value) => value.replace(/\D/g, '').length >= 8, 'Numéro de téléphone invalide'),
   email: z.string().email('Email invalide').optional().or(z.literal('')),
   size: z.string().trim().min(1, 'Taille requise').max(20),
   quantity: z.number().int().min(1).max(10),

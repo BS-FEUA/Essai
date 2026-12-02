@@ -109,7 +109,7 @@ export function UniformsView() {
     } catch { /* handled by apiFetch */ }
   };
 
-  const tailles = ['S', 'M', 'L', 'XL', 'XXL'];
+  const tailles = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
   const validationLabel: Record<string, { label: string; next: string }> = {
     EN_ATTENTE: { label: '✓ Valider (étape 1)', next: 'VAL1' },
@@ -142,7 +142,10 @@ export function UniformsView() {
               <div className="space-y-2"><Label>Quantité</Label><Input type="number" min="1" max="10" value={orderForm.quantity} onChange={(e) => setOrderForm({ ...orderForm, quantity: e.target.value })} /></div>
               <div className="space-y-2">
                 <Label>Mode de paiement</Label>
-                <Select value={orderForm.paymentMethod} onValueChange={(v) => setOrderForm({ ...orderForm, paymentMethod: v })}>
+                <Select value={orderForm.paymentMethod} onValueChange={(v) => {
+                  setOrderForm({ ...orderForm, paymentMethod: v });
+                  if (v !== 'POSTE') setPaymentProof(null);
+                }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="ESPECES">Espèces</SelectItem><SelectItem value="MOBILE_MONEY">Mobile Money</SelectItem><SelectItem value="VIREMENT">Virement bancaire</SelectItem><SelectItem value="POSTE">Dépôt à La Poste</SelectItem></SelectContent>
                 </Select>

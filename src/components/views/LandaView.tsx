@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -33,6 +33,7 @@ export function LandaView() {
   const [success, setSuccess] = useState(false);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const submissionInProgress = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +58,8 @@ export function LandaView() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submissionInProgress.current) return;
+    submissionInProgress.current = true;
     setLoading(true);
     try {
       const res = await fetch('/api/landa', {
@@ -67,7 +70,7 @@ export function LandaView() {
           phone: form.phone,
           email: form.email || undefined,
           size: form.taille,
-          quantity: parseInt(form.quantity) || 1,
+          quantity: Number(form.quantity),
           institution: form.institution || undefined,
           notes: form.notes || undefined,
         }),
@@ -77,7 +80,10 @@ export function LandaView() {
       setSuccess(true);
     } catch (err: any) {
       alert(err.message || 'Erreur lors de l\'envoi de la commande');
-    } finally { setLoading(false); }
+    } finally {
+      submissionInProgress.current = false;
+      setLoading(false);
+    }
   };
 
   return (
@@ -151,7 +157,7 @@ export function LandaView() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2"><Label>Nom complet *</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder="Jean Dupont" /></div>
-                <div className="space-y-2"><Label>Téléphone *</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required placeholder="+229 90 00 00 00" /></div>
+                <div className="space-y-2"><Label>Téléphone *</Label><Input type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required placeholder="+229 90 00 00 00" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2"><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="jean@exemple.com" /></div>
@@ -165,7 +171,7 @@ export function LandaView() {
                     <SelectContent>{['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2"><Label>Quantité *</Label><Input type="number" min="1" max="10" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></div>
+                <div className="space-y-2"><Label>Quantité *</Label><Input type="number" min="1" max="10" step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required /></div>
               </div>
               <div className="space-y-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Informations complémentaires..." /></div>
               <p className="text-sm text-[var(--feua-gold)] font-medium">Prix : 15 000 FCFA par unité</p>

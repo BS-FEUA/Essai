@@ -6,15 +6,15 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 const loginSchema = z.object({
-  email: z.string().email('Format email invalide'),
+  email: z.string().trim().toLowerCase().email('Format email invalide'),
   password: z.string().min(1, 'Mot de passe requis')
 });
 const registerSchema = z.object({
-  email: z.string().email('Format email invalide'),
+  email: z.string().trim().toLowerCase().email('Format email invalide'),
   password: z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères'),
   matricule: z.string().optional(),
-  firstName: z.string().min(1, 'Prénom requis'),
-  lastName: z.string().min(1, 'Nom requis'),
+  firstName: z.string().trim().min(1, 'Prénom requis').max(80),
+  lastName: z.string().trim().min(1, 'Nom requis').max(80),
   phone: z.string().trim().min(8, 'Numéro de téléphone requis').max(30).refine((value) => value.replace(/\D/g, '').length >= 8, 'Numéro de téléphone invalide'),
   institution: z.string().optional(),
   filiere: z.string().optional(),
